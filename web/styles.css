@@ -142,7 +142,7 @@ dialog input {
   width: 100%;
 }
 .field-row, .dialog-actions, #saved-addresses li { display: flex; gap: .5rem; align-items: center; }
-.dialog-actions { justify-content: flex-end; }
+.dialog-actions { justify-content: flex-end; margin-top: .9rem; }
 .notice, .hint { color: var(--muted); font-size: .87rem; }
 .notice:empty { display: none; }
 #saved-addresses { padding: 0; list-style: none; max-height: 12rem; overflow: auto; }
