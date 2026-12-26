@@ -24,12 +24,12 @@ The PWA runs from its local cache when the goggles’ hotspot has no internet. I
 
 ### Goggles N3, over USB
 
-The Goggles N3 have no Wi-Fi that mods can use, so their stream comes through `adb forward`. This needs a Screen Cast that serves over ADB ([proposed](https://github.com/tinkerglass-org/tinkerglass/pull/312), not released yet). **It has not been tested on real goggles.**
+The Goggles N3 have no Wi-Fi that mods can use, so their stream comes through `adb forward`. This needs a Screen Cast that serves over ADB ([proposed](https://github.com/tinkerglass-org/tinkerglass/pull/312), not released yet). Tested on one Goggles N3 (firmware 01.00.0900) with the bridge and Chromium 159 on Linux: playback at 1080p and about 60 fps, a linked O4 drone's video at 30 fps, reconnecting, stopping the cast, and removing the forward. The macOS app has not been tried with an N3.
 
 1. Connect the goggles over USB, turn on **Screen Cast** in the goggles, and run `adb forward tcp:47800 tcp:47800`.
 2. Start the bridge with `./tinkerglass-bridge -adb-forward 47800`. Without this option it refuses every loopback address.
 3. Save `127.0.0.1` under **Manage Addresses…** and pick it under **Add Source**. The macOS app takes the same address, without the bridge.
-4. When you are done, turn Screen Cast off and run `adb forward --remove tcp:47800`.
+4. When you are done, turn Screen Cast off and run `adb forward --remove tcp:47800`. Removing the forward does not end a stream that is already playing; it only stops new ones.
 
 ### Experimental direct WebSocket (no bridge)
 
