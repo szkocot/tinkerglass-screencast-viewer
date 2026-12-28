@@ -1,24 +1,28 @@
 import Foundation
 
 public struct SavedSources {
-    public private(set) var entries: [Endpoint] = []
+    public private(set) var entries: [SourceAddress] = []
 
     public init(_ storage: String) {
         for line in storage.split(whereSeparator: \.isNewline) {
-            if let endpoint = Endpoint(String(line)) { _ = add(endpoint) }
+            if let endpoint = SourceAddress(String(line)) { _ = add(endpoint) }
         }
     }
 
     public var storage: String { entries.map(\.label).joined(separator: "\n") }
 
     @discardableResult
-    public mutating func add(_ endpoint: Endpoint) -> Bool {
+    public mutating func add(_ endpoint: SourceAddress) -> Bool {
         guard !entries.contains(endpoint) else { return false }
         entries.append(endpoint)
         return true
     }
 
-    public mutating func remove(_ endpoint: Endpoint) { entries.removeAll { $0 == endpoint } }
+    public mutating func remove(_ endpoint: SourceAddress) { entries.removeAll { $0 == endpoint } }
+
+    @discardableResult
+    public mutating func add(_ endpoint: Endpoint) -> Bool { add(.ipv4(endpoint)) }
+    public mutating func remove(_ endpoint: Endpoint) { remove(.ipv4(endpoint)) }
 }
 
 // Owned by one window. Each tile holds a claim on its endpoint.

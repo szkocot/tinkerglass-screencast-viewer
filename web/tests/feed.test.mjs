@@ -69,3 +69,24 @@ test('bridge authorization failures never display the raw response', async t => 
   t.mock.method(globalThis, 'fetch', async () => new Response('Do not render this response', { status: 401 }));
   await assert.rejects(checkBridge('old-token'), /^Error: Bridge token rejected/);
 });
+
+test('discovery uses bearer authorization and filters malformed or public addresses', async () => {
+ const {discoverGoggles}=await import('../feed.mjs');
+ const original=globalThis.fetch;
+ try {
+  globalThis.fetch=async (url,options)=>{
+   assert.equal(url,'http://127.0.0.1:47802/v1/discover');
+   assert.equal(options.headers.Authorization,'Bearer test-token');
+   assert.equal(options.cache,'no-store');
+   return new Response(JSON.stringify([
+    {hostname:'goggles.local',address:'192.168.4.20',id:'abcdef'},
+    {hostname:'goggles.local',address:'192.168.4.21',id:'fedcba'},
+    {hostname:'goggles.local',address:'8.8.8.8',id:'abcdef'},
+    {hostname:'goggles.local',address:'127.0.0.1',id:'abcdef'},
+    {hostname:'bad.local/path',address:'192.168.4.20',id:'abcdef'},
+    {hostname:'goggles.local',address:'192.168.4.20',id:'wrong'}
+   ]));
+  };
+  assert.deepEqual((await discoverGoggles('test-token')).map(x=>x.address),['192.168.4.20','192.168.4.21']);
+ } finally {globalThis.fetch=original;}
+});

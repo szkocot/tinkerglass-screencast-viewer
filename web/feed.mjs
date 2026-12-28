@@ -1,4 +1,4 @@
-import { Wire, annexB, avcCodec, directAddress, autoHost, AUTO_WS_PORT } from './wire.mjs';
+import { Wire, annexB, avcCodec, directAddress, autoHost, endpoint, bridgeAddress, AUTO_WS_PORT } from './wire.mjs';
 
 const DIRECT_HELP = 'Direct WebSocket unavailable. Check the address, the experimental listener, and browser local network permission.';
 const permissionDenied = 'Local network permission denied. Allow it in your browser and retry. No transport selected.';
@@ -34,13 +34,13 @@ const pairingRecord = token => {
 const BRIDGE = 'http://127.0.0.1:47802';
 const NETWORK_HELP = 'Cannot reach the local bridge. Start it, confirm this app’s origin is allowed, and allow local network access in Chrome or Edge.';
 const ERRORS = {
-  400: 'The bridge rejected this private IPv4 address or port.',
+  400: 'The bridge rejected this private IPv4 address, .local hostname or port.',
   401: 'Bridge token rejected. Copy the current token from the running bridge.',
   403: 'The bridge denied access. Check the allowed website origin and browser local network permission.',
   429: 'The bridge is at its stream limit.',
-  502: 'The bridge could not connect to the goggles. Check the address, Wi-Fi and Screen Cast.',
+  502: 'The bridge could not connect to the goggles. Check the address, Wi-Fi, mDNS (if using a name), and Screen Cast.',
   503: 'The bridge is busy or at its stream limit.',
-  504: 'The goggles did not respond. Check the address, Wi-Fi and Screen Cast.'
+  504: 'The goggles did not respond. Check the address, Wi-Fi, mDNS (if using a name), and Screen Cast.'
 };
 
 async function bridgeRequest(path, token, signal) {
@@ -66,6 +66,17 @@ export async function checkBridge(token, signal) {
   const timeout = AbortSignal.timeout(6000);
   const response = await bridgeRequest('/v1/health', token, signal ? AbortSignal.any([signal, timeout]) : timeout);
   if (response.body) void response.body.cancel().catch(() => {});
+}
+
+export async function discoverGoggles(token, signal) {
+  const timeout = AbortSignal.timeout(6000);
+  const response = await bridgeRequest('/v1/discover', token, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  const rows = await response.json();
+  if (!Array.isArray(rows) || rows.length > 64) throw new Error('Invalid discovery response.');
+  return rows.filter(row => row && typeof row.hostname === 'string' &&
+    bridgeAddress(row.hostname) === row.hostname && row.hostname.endsWith('.local') &&
+    typeof row.address === 'string' && endpoint(row.address) === row.address &&
+    !row.address.includes(':') && /^[0-9a-f]{6}$/.test(row.id));
 }
 
 const same = (a, b) => a && a.length === b.length && a.every((value, i) => value === b[i]);

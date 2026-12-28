@@ -13,6 +13,13 @@ struct ScreenCastApp: App {
 
 struct CastWindow: View {
     @StateObject private var grid = CastGrid()
+    @StateObject private var discovery = BonjourDiscovery()
+    @State private var lookup: LocalAddressLookup?
+    @State private var resolvingName = ""
+    @State private var lookupChoices: [Endpoint] = []
+    @State private var choosingAddress = false
+    @State private var lookupFailed = false
+    @State private var lookupNotice = ""
     @AppStorage("savedScreenCastSources") private var saved = "192.168.4.1"
     @AppStorage("cropScreenCastToFourThree") private var cropToFourThree = false
     @State private var managing = false
@@ -29,12 +36,26 @@ struct CastWindow: View {
                     .help("Center-crop all video to 4:3 without stretching.")
                     .accessibilityLabel("Crop all sources to 4:3")
                 Button("Manage Addresses…") { managing = true }
+                if !resolvingName.isEmpty {
+                    ProgressView().controlSize(.small).help("Resolving \(resolvingName)…")
+                }
                 Menu {
-                    ForEach(SavedSources(saved).entries, id: \.self) { endpoint in
-                        Button(endpoint.label) { grid.add(endpoint) }
+                    Section("Discovered Goggles") {
+                        if discovery.sources.isEmpty {
+                            Text(discovery.status)
+                        } else {
+                            ForEach(discovery.sources, id: \.self) { source in
+                                Button(source.label) { cancelLookup(); grid.add(source.endpoint) }
+                            }
+                        }
+                        Button("Refresh Discovery") { discovery.restart() }
                     }
-                    Divider()
-                    Button("Add Address…") { managing = true }
+                    Section("Saved Addresses") {
+                        ForEach(SavedSources(saved).entries, id: \.self) { source in
+                            Button(source.label) { open(source) }
+                        }
+                        Button("Add Address…") { managing = true }
+                    }
                 } label: {
                     Label("Add Source", systemImage: "plus")
                 }
@@ -45,7 +66,7 @@ struct CastWindow: View {
             Divider()
             if tiles.isEmpty {
                 ContentUnavailableView("No Sources", systemImage: "video",
-                    description: Text("Choose a saved address under Add Source. Choose it again to mirror that feed."))
+                    description: Text("Choose discovered goggles or a saved address under Add Source. Choose the same numeric address again to mirror that feed."))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { proxy in
@@ -72,7 +93,50 @@ struct CastWindow: View {
         .sheet(isPresented: $managing) {
             AddressBook(storage: $saved)
         }
-        .onDisappear { grid.close() }
+        .confirmationDialog("Choose a private IPv4 address", isPresented: $choosingAddress, titleVisibility: .visible) {
+            ForEach(lookupChoices, id: \.self) { endpoint in
+                Button(endpoint.label) { grid.add(endpoint) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The saved name resolved to more than one address.") }
+        .alert("Could not resolve address", isPresented: $lookupFailed) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(lookupNotice) }
+        .onAppear { discovery.start() }
+        .onDisappear { cancelLookup(); discovery.stop(); grid.close() }
+    }
+
+    private func open(_ source: SourceAddress) {
+        cancelLookup()
+        switch source {
+        case .ipv4(let endpoint):
+            grid.add(endpoint)
+        case .local(let address):
+            resolvingName = address.hostname
+            let pending = LocalAddressLookup(address: address)
+            lookup = pending
+            pending.start { endpoints in
+                lookup = nil
+                resolvingName = ""
+                if endpoints.count == 1, let endpoint = endpoints.first {
+                    grid.add(endpoint)
+                } else if endpoints.count > 1 {
+                    lookupChoices = endpoints
+                    choosingAddress = true
+                } else {
+                    lookupNotice = "No private IPv4 address for \(address.hostname). Check the goggles' mDNS switch, Wi-Fi and macOS Local Network permission, or use a numeric address."
+                    lookupFailed = true
+                }
+            }
+        }
+    }
+
+    private func cancelLookup() {
+        lookup?.cancel()
+        lookup = nil
+        resolvingName = ""
+        lookupChoices = []
+        choosingAddress = false
     }
 }
 
@@ -86,7 +150,7 @@ struct AddressBook: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Saved Addresses").font(.headline)
             HStack {
-                TextField("IPv4 address or IPv4:port", text: $input).textFieldStyle(.roundedBorder)
+                TextField("IPv4 or name.local (optional :port)", text: $input).textFieldStyle(.roundedBorder)
                     .onSubmit(add)
                 Button("Save Address", action: add)
                     .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -116,8 +180,8 @@ struct AddressBook: View {
     }
 
     private func add() {
-        guard let endpoint = Endpoint(input) else {
-            notice = "Enter an IPv4 address, optionally followed by :port."
+        guard let endpoint = SourceAddress(input) else {
+            notice = "Enter an IPv4 address or a .local name, optionally followed by :port."
             return
         }
         var list = SavedSources(storage)

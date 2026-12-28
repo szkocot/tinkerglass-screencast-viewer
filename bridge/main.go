@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -33,13 +34,16 @@ type bridge struct {
 	token, devOrigin string
 	dial             dialFunc
 	streams          chan struct{}
+	discovery        chan struct{}
+	discover         func(context.Context) ([]device, error)
+	resolve          func(context.Context, string) ([]netip.Addr, error)
 }
 
 func newBridge(token, devOrigin string, dial dialFunc) *bridge {
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: dialTimeout}).DialContext
 	}
-	return &bridge{token: token, devOrigin: devOrigin, dial: dial, streams: make(chan struct{}, 4)}
+	return &bridge{token: token, devOrigin: devOrigin, dial: dial, streams: make(chan struct{}, 4), discovery: make(chan struct{}, 1), discover: discoverDevices, resolve: resolveLocal}
 }
 
 func destination(raw string) string {
@@ -100,7 +104,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Access-Control-Allow-Origin", origin)
 		h.Set("Access-Control-Expose-Headers", "X-Cast-Nonce")
 	}
-	if r.URL.Path != "/v1/health" && r.URL.Path != "/v1/stream" {
+	if r.URL.Path != "/v1/health" && r.URL.Path != "/v1/stream" && r.URL.Path != "/v1/discover" {
 		http.NotFound(w, r)
 		return
 	}
@@ -136,14 +140,38 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "{\"ok\":true}\n")
 		return
 	}
-	target, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(target) != 1 || len(target["address"]) != 1 {
-		http.Error(w, "Specify one private IPv4 address", http.StatusBadRequest)
+	if r.URL.Path == "/v1/discover" {
+		if r.URL.RawQuery != "" {
+			http.Error(w, "Unexpected parameters", http.StatusBadRequest)
+			return
+		}
+		select {
+		case b.discovery <- struct{}{}:
+			defer func() { <-b.discovery }()
+		default:
+			http.Error(w, "Discovery busy", http.StatusTooManyRequests)
+			return
+		}
+		devices, err := b.discover(r.Context())
+		if err != nil {
+			http.Error(w, "Discovery unavailable", http.StatusBadGateway)
+			return
+		}
+		if devices == nil {
+			devices = []device{}
+		}
+		h.Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(devices)
 		return
 	}
-	addr := destination(target.Get("address"))
-	if addr == "" {
-		http.Error(w, "Specify one private IPv4 address", http.StatusBadRequest)
+	target, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(target) != 1 || len(target["address"]) != 1 {
+		http.Error(w, "Specify one private IPv4 address or .local hostname", http.StatusBadRequest)
+		return
+	}
+	raw := target.Get("address")
+	if destination(raw) == "" && localEndpoint(raw) == "" {
+		http.Error(w, "Specify one private IPv4 address or .local hostname", http.StatusBadRequest)
 		return
 	}
 	select {
@@ -151,6 +179,11 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer func() { <-b.streams }()
 	default:
 		http.Error(w, "Too many active streams", http.StatusTooManyRequests)
+		return
+	}
+	addr := b.resolveDestination(r.Context(), raw)
+	if addr == "" {
+		http.Error(w, "Hostname unavailable or ambiguous", http.StatusBadGateway)
 		return
 	}
 	b.stream(w, r, addr)

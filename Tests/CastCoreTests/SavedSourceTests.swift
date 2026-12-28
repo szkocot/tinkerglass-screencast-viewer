@@ -9,7 +9,13 @@ final class SavedSourceTests: XCTestCase {
         XCTAssertTrue(list.add(new))
         XCTAssertFalse(list.add(new))
         list.remove(Endpoint("192.168.4.1")!)
-        XCTAssertEqual(SavedSources(list.storage).entries, [Endpoint("192.168.4.1:47802")!, new])
+        XCTAssertEqual(SavedSources(list.storage).entries.compactMap(\.endpoint), [Endpoint("192.168.4.1:47802")!, new])
+    }
+
+    func testKnownLocalNamesAreSavedForFreshResolution() {
+        let list = SavedSources("TinkerGlass-AbC123.local.\ncustom.local:47801\ninvalid.example\n192.168.4.1")
+        XCTAssertEqual(list.storage, "tinkerglass-abc123.local\ncustom.local:47801\n192.168.4.1")
+        XCTAssertEqual(SavedSources(list.storage).storage, list.storage)
     }
 
     func testDuplicateTilesReuseTheSameFeedUntilLastRemoval() {

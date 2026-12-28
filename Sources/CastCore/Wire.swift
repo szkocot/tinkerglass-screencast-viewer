@@ -1,9 +1,10 @@
 import Foundation
 
 public struct Endpoint: Hashable {
+    public static let defaultPort: UInt16 = 47800
     public let host: String
     public let port: UInt16
-    public var label: String { port == 47800 ? host : "\(host):\(port)" }
+    public var label: String { port == Self.defaultPort ? host : "\(host):\(port)" }
     public init?(_ text: String) {
         let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false)
         guard (1...2).contains(parts.count) else { return nil }
@@ -13,7 +14,7 @@ public struct Endpoint: Hashable {
         if parts.count == 2 {
             guard Self.digits(parts[1]), let p = UInt16(parts[1]), p > 0 else { return nil }
             port = p
-        } else { port = 47800 }
+        } else { port = Self.defaultPort }
     }
     private static func digits(_ s: Substring) -> Bool {
         !s.isEmpty && s.utf8.allSatisfy { (48...57).contains($0) }

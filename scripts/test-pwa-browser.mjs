@@ -115,6 +115,30 @@ try {
   await until(()=>js(`document.querySelector('#bridge-notice').textContent.includes('token rejected')`),'visible invalid token error');
   await fill('#token',token);await click('#bridge-connect');
   await until(()=>js('!document.querySelector("#bridge").open'),'bridge accepted token offline');
+  // Stub discover only: never multicast on the host network during a smoke test.
+  await js(`{const real=window.fetch;window.fetch=(url,options)=>{
+    if(String(url).endsWith('/v1/discover')){
+      if(options.headers.Authorization!==('Bearer '+${JSON.stringify(token)}))throw Error('Missing discovery bearer token');
+      return Promise.resolve(new Response(JSON.stringify([{hostname:'mock-goggles.local',address:${JSON.stringify(ip)},id:'abcdef'}]),{status:200}));
+    }
+    if(String(url).includes('/v1/stream?address=') && new URL(url).searchParams.get('address')===${JSON.stringify(ip)}) {
+      window.__discoveredSelected=true;
+      return real('http://127.0.0.1:47802/v1/stream?address='+encodeURIComponent(${JSON.stringify(address)}),options);
+    }
+    return real(url,options);
+  };true}`);
+  await click('#add-source');await js("[...document.querySelectorAll('#add-menu button')].find(e=>e.textContent.includes('Discover Goggles')).click()");
+  await until(()=>js("document.querySelector('#discovery-results').textContent.includes('mock-goggles.local')"),'discovery result visible');
+  assert.equal(connects,0,'discovery does not connect automatically');
+  await click('#discovery-results button');
+  await until(()=>js("window.__discoveredSelected && document.querySelectorAll('.tile').length===1"),'selected discovered device connects to its private address');
+  await until(()=>active===1,'selected device connected to mock video');
+  await click('.tile .remove');
+  await until(()=>active===0,'selected stream closed');
+  connects=quits=0;
+  await click('#manage');await fill('#address','Mock-Goggles.local:47800');await click('#address-form button[type=submit]');
+  assert.ok(await js("document.querySelector('#saved-addresses').textContent.includes('mock-goggles.local')"));
+  await click('#addresses-close');
   await click('#manage');await fill('#address',address);await click('#address-form button[type=submit]');await click('#addresses-close');
   async function addSource() {
     await click('#add-source');

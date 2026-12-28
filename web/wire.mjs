@@ -11,6 +11,17 @@ export function endpoint(value) {
   return octets.join('.') + (port === DEFAULT_PORT ? '' : ':' + port);
 }
 
+// Hostnames are accepted only by the authenticated local bridge.
+export function bridgeAddress(value) {
+  const numeric = endpoint(value);
+  if (numeric) return numeric;
+  const match = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local)(?::([0-9]{1,5}))?$/.exec(value.trim().toLowerCase());
+  if (!match) return null;
+  const port = match[2] === undefined ? DEFAULT_PORT : Number(match[2]);
+  if (port < 1 || port > 65535) return null;
+  return match[1] + (port === DEFAULT_PORT ? '' : ':' + port);
+}
+
 // Experimental direct endpoint: keep the original TCP default untouched and require an
 // explicitly entered port rather than assuming a deployed WebSocket listener exists.
 export function directAddress(value) {

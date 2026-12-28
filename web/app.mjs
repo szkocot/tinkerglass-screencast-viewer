@@ -1,5 +1,5 @@
-import { Feed, checkBridge } from './feed.mjs';
-import { cropRegion, endpoint, directAddress, autoHost } from './wire.mjs';
+import { Feed, checkBridge, discoverGoggles } from './feed.mjs';
+import { cropRegion, bridgeAddress, directAddress, autoHost } from './wire.mjs';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -14,7 +14,7 @@ const storage = {
 };
 const stored = storage.read('addresses', ['192.168.4.1']);
 const saved = new Set((Array.isArray(stored) ? stored : ['192.168.4.1'])
-  .filter(x => typeof x === 'string').map(endpoint).filter(Boolean));
+  .filter(x => typeof x === 'string').map(bridgeAddress).filter(Boolean));
 const feeds = new Map(), tiles = [];
 let bridgeToken = '', checking = null;
 let crop = storage.read('crop', false) === true;
@@ -182,9 +182,46 @@ function renderMenu() {
     if (!$('add-source').disabled) $('add-source').focus();
     else tiles.at(-1)?.els.remove.focus();
   }));
-  entries.push(button('Add Address…', manage));
+  entries.push(button('Discover Goggles…', openDiscovery), button('Add Address…', manage));
   $('add-menu').replaceChildren(...entries);
 }
+
+let discoveryRun = null;
+async function openDiscovery() {
+  toggleMenu(false);
+  $('discovery-results').replaceChildren();
+  $('discovery').showModal();
+  if (!bridgeToken) {
+    $('discovery-notice').textContent = 'Connect the local bridge first.';
+    return;
+  }
+  discoveryRun?.abort();
+  const attempt = new AbortController();
+  discoveryRun = attempt;
+  $('discovery-notice').textContent = 'Looking for goggles on the local network…';
+  try {
+    const rows = await discoverGoggles(bridgeToken, attempt.signal);
+    if (discoveryRun !== attempt || !$('discovery').open) return;
+    $('discovery-notice').textContent = rows.length ? 'Select goggles to connect. Names and IDs are not authenticated.' : 'No goggles found. Enable mDNS on the goggles and check your local network.';
+    $('discovery-results').replaceChildren(...rows.map(row => {
+      const item = document.createElement('li');
+      const select = button(row.hostname + ' (' + row.address + ', ID ' + row.id + ')', () => {
+        $('discovery').close();
+        addSource(row.address);
+      });
+      select.disabled = tiles.length >= 4;
+      item.append(select);
+      return item;
+    }));
+  } catch (error) {
+    if (discoveryRun === attempt && $('discovery').open)
+      $('discovery-notice').textContent = error.message + ' Discovery requires an updated local bridge.';
+  } finally {
+    if (discoveryRun === attempt) discoveryRun = null;
+  }
+}
+$('discovery-close').addEventListener('click', () => $('discovery').close());
+$('discovery').addEventListener('close', () => { discoveryRun?.abort(); discoveryRun = null; });
 
 function saveAddresses(message) {
   const missedStorage = !storage.write('addresses', [...saved]);
@@ -233,9 +270,9 @@ $('manage').addEventListener('click', manage);
 $('addresses-close').addEventListener('click', () => $('addresses').close());
 $('address-form').addEventListener('submit', event => {
   event.preventDefault();
-  const address = endpoint($('address').value);
+  const address = bridgeAddress($('address').value);
   if (!address) {
-    $('address-notice').textContent = 'Enter a private IPv4 address (10.x.x.x, 172.16–31.x.x or 192.168.x.x) and optional port.';
+    $('address-notice').textContent = 'Enter a private IPv4 address or single-label .local hostname, with optional port.';
     return;
   }
   if (saved.has(address)) {
@@ -264,6 +301,7 @@ $('bridge-close').addEventListener('click', () => $('bridge').close());
 $('bridge').addEventListener('close', () => { $('token').value = ''; });
 $('bridge-disconnect').addEventListener('click', () => {
   bridgeToken = '';
+  if ($('discovery').open) $('discovery').close();
   for (const feed of feeds.values()) if (!feed.direct) feed.stop('Connect the local bridge to start this source.');
   bridgeState('Bridge not connected');
   $('bridge').close();

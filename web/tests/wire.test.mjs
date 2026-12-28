@@ -51,3 +51,12 @@ test('center crops only excess width and preserves native 4:3 and narrower feeds
   assert.deepEqual(cropRegion(640,640,true), { x: 0, y: 0, width: 640, height: 640 });
   assert.deepEqual(cropRegion(1440,810,false), { x: 0, y: 0, width: 1440, height: 810 });
 });
+
+test('bridge names are canonical single-label .local only, not experimental direct endpoints', async () => {
+ const {bridgeAddress,directAddress}=await import('../wire.mjs');
+ assert.equal(bridgeAddress('TinkerGlass-AbC123.local:47800'),'tinkerglass-abc123.local');
+ assert.equal(bridgeAddress('my-goggles.local:47999'),'my-goggles.local:47999');
+ assert.equal(bridgeAddress('192.168.1.1'),'192.168.1.1');
+ for(const name of ['foo.local/path','foo.local.','a.b.local','foo.local:0','https://foo.local','-foo.local','foo.local:65536','8.8.8.8','127.0.0.1']) assert.equal(bridgeAddress(name),null,name);
+ assert.equal(directAddress('my-goggles.local:47999'),null);
+});

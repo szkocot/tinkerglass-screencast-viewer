@@ -48,6 +48,7 @@ jobs:
                 windows) bin+=.exe ;;
               esac
               dir="$(mktemp -d)"
+              cp THIRD-PARTY-NOTICES.txt "$dir/"
               GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$dir/$bin" .
               if [[ "$os" == darwin ]]; then
                 codesign --force --sign - "$dir/$bin"
@@ -55,9 +56,9 @@ jobs:
               fi
               dest="$root/dist/bridges/tinkerglass-bridge-$label-$arch"
               if [[ "$os" == linux ]]; then
-                tar -czf "$dest.tar.gz" -C "$dir" "$bin"
+                tar -czf "$dest.tar.gz" -C "$dir" "$bin" THIRD-PARTY-NOTICES.txt
               else
-                (cd "$dir" && zip -q "$dest.zip" "$bin")
+                (cd "$dir" && zip -q "$dest.zip" "$bin" THIRD-PARTY-NOTICES.txt)
               fi
               rm -r "$dir"
             done

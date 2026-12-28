@@ -18,7 +18,17 @@ An unofficial viewer for the **existing** TinkerGlass Screen Cast service on DJI
 2. Download the matching **bridge** archive from [GitHub Releases](https://github.com/szkocot/tinkerglass-screencast-viewer/releases/latest), extract it, and run `tinkerglass-bridge` (`tinkerglass-bridge.exe` on Windows). Keep that terminal window open. On macOS or Linux, run `./tinkerglass-bridge` from the extracted folder; on Windows PowerShell, run `.\tinkerglass-bridge.exe` from that folder. No Node.js, Go, or ffmpeg is required to run the prebuilt bridge.
 3. Switch the computer to the goggles’ hotspot (or use a trusted shared Wi-Fi network), then turn on **Screen Cast** in the goggles. Paste the pairing token printed by the bridge into the web viewer and allow local network access if the browser asks. Use **Add Source** to open the saved hotspot address (`192.168.4.1`), or save the goggles’ LAN address under **Manage Addresses…** first.
 
-The PWA runs from its local cache when the goggles’ hotspot has no internet. In bridge mode the browser only connects to the bridge on this computer; video doesn’t pass through GitHub or another server. The bridge binds to `127.0.0.1:47802` only and accepts user-entered private IPv4 endpoints (RFC 1918), not hostnames. A restart prints a new pairing token. Only share it with the viewer on this computer. The bridge is not notarized on macOS. If your OS blocks a downloaded binary, build from source rather than disabling system protections.
+The PWA runs from its local cache when the goggles’ hotspot has no internet. In bridge mode the browser only connects to the bridge on this computer; video doesn’t pass through GitHub or another server. The bridge binds to `127.0.0.1:47802` only and accepts private IPv4 endpoints (RFC 1918) or single-label `.local` names that resolve unambiguously to a private IPv4 address. It uses mDNS rather than ordinary DNS for those names and connects to the checked numerical address. A restart prints a new pairing token. Only share it with the viewer on this computer. The bridge is not notarized on macOS. If your OS blocks a downloaded binary, build from source rather than disabling system protections.
+
+### Discover goggles with mDNS (Network mod PR #6)
+
+The optional discovery path matches the proposed [TinkerGlass Network mDNS changes](https://github.com/tinkerglass-org/tinkerglass-mod-network/pull/6). Enable mDNS and Screen Cast on compatible goggles, on the same trusted local network. The Network mod advertises `_tinkerglass._tcp`; the advertised name is normally `tinkerglass-<six hex digits>.local` and can be customized. The advertised DNS-SD SRV port is 0 intentionally: discovery locates a device, while Screen Cast still uses TCP 47800 by default.
+
+- In the PWA, connect the updated local bridge, open **Add Source → Discover Goggles…**, and select an entry. Use **Manage Addresses…** to save an IP or an explicit `.local` hostname (the optional `:port` overrides 47800). Discovery lists distinct address/name/ID combinations; a manually entered name with multiple matching addresses is refused, so select an explicit IP instead.
+- On macOS, **Add Source → Discovered Goggles** lists Bonjour results while the window is open. Select an entry, or save a `.local` hostname under **Manage Addresses…**. If multiple private IPv4 addresses answer for a saved name, the app asks you to choose one.
+- Discovery does not authenticate a device, and a browser cannot browse mDNS by itself. Use a trusted network; the experimental direct WebSocket path and its separate pairing requirements are unchanged. Existing Screen Cast versions and manual IP connections continue to work without mDNS.
+
+The upstream mDNS proposal and these viewer changes still need validation on physical goggles; the bridge parser and access-control tests use simulated responses.
 
 **Testers wanted:** The browser and bridge were tested end to end on macOS with a simulated Screen Cast stream, including playback after taking the app’s HTTPS server offline. Playback and 4:3 crop were also verified in the published PWA with one physical pair of DJI Goggles 3 over Wi-Fi. Windows and Linux bridge builds are available for testing, but playback on those systems has not been verified. If you try them with physical goggles, please report the OS, CPU architecture, browser version, network mode (hotspot or LAN), and number of sources in [Issues](https://github.com/szkocot/tinkerglass-screencast-viewer/issues). Don’t include pairing tokens.
 
@@ -50,10 +60,10 @@ On Windows use `go build -o tinkerglass-bridge.exe .`. Chrome or Edge requires W
 ## Native macOS app
 
 1. Enable Network and **Screen Cast** on the goggles. Connect the Mac to the goggles’ hotspot, or connect both devices to the same trusted Wi-Fi network. Consider 2.4 GHz for the hotspot if 5 GHz Wi-Fi interferes with analog reception.
-2. Open **Manage Addresses…** and save the goggles’ IP. The default hotspot address `192.168.4.1` is prefilled. Use `IP:port` if you changed the stream port (default `47800`).
-3. Pick the address under **Add Source** to connect. Confirm local network access in macOS if requested. Use the Mac for preview, not as the primary FPV display.
+2. Use **Add Source → Discovered Goggles** if the compatible mDNS Network mod is enabled, or open **Manage Addresses…** and save an IPv4 address or `.local` hostname. The default hotspot address `192.168.4.1` is prefilled. Use `address:port` if you changed the stream port (default `47800`).
+3. Pick a discovered or saved address under **Add Source** to connect. Confirm local network access in macOS if requested. Use the Mac for preview, not as the primary FPV display.
 
-Requires Apple Silicon and macOS 14+. This is a video-only, unencrypted LAN protocol; don't expose the goggles’ Screen Cast port to the internet. This app targets upstream Screen Cast protocol v5; earlier protocol versions are not supported. No audio, network discovery, recording, stream overlays or raw NV12 mode.
+Requires Apple Silicon and macOS 14+. This is a video-only, unencrypted LAN protocol; don't expose the goggles’ Screen Cast port to the internet. This app targets upstream Screen Cast protocol v5; earlier protocol versions are not supported. No audio, recording, stream overlays or raw NV12 mode. Bonjour discovery is optional and requires a compatible Network mod and Local Network permission.
 
 ## Download or build
 
@@ -82,7 +92,7 @@ The bottom bar shows the measured framerate (frames accepted by the Mac renderer
 
 The app can display live video from up to four separate pairs of goggles at once. Available Wi-Fi throughput can limit how many feeds play smoothly, depending on their combined bitrate and network conditions. The viewer does not lower the bitrate sent by the goggles.
 
-Use **Manage Addresses…** to save an IPv4 address (with an optional port). The default hotspot address is prefilled in the list. Choose a saved entry under **Add Source** to open and connect a tile. Choose it again to mirror the same stream elsewhere in the grid. Copies share one connection and its metrics within the window; closing one tile does not disconnect the others. Each display has its own decoder queue. The list persists locally and its entries can be forgotten without closing active tiles.
+Use **Manage Addresses…** to save an IPv4 address or a single-label `.local` hostname (with an optional port). The default hotspot address is prefilled in the list. Choose a saved entry under **Add Source** to open and connect a tile. Choose it again to mirror the same stream elsewhere in the grid. Copies share one connection and its metrics within the window; closing one tile does not disconnect the others. Each display has its own decoder queue. The list persists locally and its entries can be forgotten without closing active tiles.
 
 One tile fills the window, two are side by side, and three or four use a 2×2 grid (one empty slot with three). For separate goggles, put them on a trusted common Wi-Fi network in **Join** mode with Screen Cast enabled; wire the Mac to the access point when possible. Mirroring is useful for exercising the display layout, not for simulating the Wi-Fi traffic of four goggles.
 

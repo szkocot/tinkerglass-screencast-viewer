@@ -46,9 +46,9 @@
   <dialog id="addresses" aria-labelledby="addresses-title">
     <h2 id="addresses-title">Saved Addresses</h2>
     <form id="address-form">
-      <label for="address">Private IPv4 address, with optional port</label>
+      <label for="address">Private IPv4 or .local hostname, with optional port</label>
       <div class="field-row">
-        <input id="address" placeholder="192.168.4.1" maxlength="24" autocomplete="off" spellcheck="false" required>
+        <input id="address" placeholder="192.168.4.1 or goggles.local" maxlength="75" autocomplete="off" spellcheck="false" required>
         <button type="submit">Save Address</button>
       </div>
     </form>
@@ -56,6 +56,13 @@
     <ul id="saved-addresses"></ul>
     <p class="hint">Saved in this browser. Forgetting an address does not close its open tiles. Default port: 47800.</p>
     <div class="dialog-actions"><button id="addresses-close" type="button">Done</button></div>
+  </dialog>
+  <dialog id="discovery" aria-labelledby="discovery-title">
+    <h2 id="discovery-title">Discover Goggles</h2>
+    <p class="hint">Requires the local bridge and mDNS enabled on the goggles. Discovery works only on the local network; select a device to start video.</p>
+    <p class="notice" role="status" id="discovery-notice"></p>
+    <ul id="discovery-results"></ul>
+    <div class="dialog-actions"><button type="button" id="discovery-close">Close</button></div>
   </dialog>
   <dialog id="auto-dialog" aria-labelledby="auto-title">
     <h2 id="auto-title">Auto Connect (experimental)</h2>

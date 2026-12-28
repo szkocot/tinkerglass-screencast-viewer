@@ -11,5 +11,6 @@
   <key>CFBundleVersion</key><string>21</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSLocalNetworkUsageDescription</key><string>Connect to the Screen Cast video stream on your goggles.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Discover TinkerGlass goggles on your local network and connect to their Screen Cast video stream.</string>
+  <key>NSBonjourServices</key><array><string>_tinkerglass._tcp</string></array>
 </dict></plist>

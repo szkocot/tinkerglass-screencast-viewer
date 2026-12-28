@@ -168,3 +168,5 @@ dialog input {
   .toolbar-actions { width: 100%; justify-content: space-between; }
   .toolbar, .bridge-bar { padding-inline: .45rem; }
 }
+
+#discovery-results button { max-width: 100%; overflow-wrap: anywhere; white-space: normal; text-align: left; }
