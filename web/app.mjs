@@ -215,7 +215,8 @@ async function openDiscovery() {
     }));
   } catch (error) {
     if (discoveryRun === attempt && $('discovery').open)
-      $('discovery-notice').textContent = error.message + ' Discovery requires an updated local bridge.';
+      $('discovery-notice').textContent = error.name === 'TimeoutError'
+        ? 'Discovery timed out. Check local network access and try again.' : error.message;
   } finally {
     if (discoveryRun === attempt) discoveryRun = null;
   }

@@ -42,8 +42,14 @@ const ERRORS = {
   503: 'The bridge is busy or at its stream limit.',
   504: 'The goggles did not respond. Check the address, Wi-Fi, mDNS (if using a name), and Screen Cast.'
 };
+const DISCOVERY_ERRORS = {
+  ...ERRORS,
+  404: 'Discovery requires an updated local bridge.',
+  429: 'Another discovery is already running. Try again in a moment.',
+  502: 'Discovery is unavailable. Check your local network and retry.'
+};
 
-async function bridgeRequest(path, token, signal) {
+async function bridgeRequest(path, token, signal, errors = ERRORS) {
   let response;
   try {
     response = await fetch(BRIDGE + path, {
@@ -57,7 +63,7 @@ async function bridgeRequest(path, token, signal) {
   }
   if (!response.ok) {
     if (response.body) void response.body.cancel().catch(() => {});
-    throw new Error(ERRORS[response.status] || 'Local bridge returned HTTP ' + response.status + '.');
+    throw new Error(errors[response.status] || 'Local bridge returned HTTP ' + response.status + '.');
   }
   return response;
 }
@@ -70,13 +76,13 @@ export async function checkBridge(token, signal) {
 
 export async function discoverGoggles(token, signal) {
   const timeout = AbortSignal.timeout(6000);
-  const response = await bridgeRequest('/v1/discover', token, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  const response = await bridgeRequest('/v1/discover', token, signal ? AbortSignal.any([signal, timeout]) : timeout, DISCOVERY_ERRORS);
   const rows = await response.json();
   if (!Array.isArray(rows) || rows.length > 64) throw new Error('Invalid discovery response.');
   return rows.filter(row => row && typeof row.hostname === 'string' &&
     bridgeAddress(row.hostname) === row.hostname && row.hostname.endsWith('.local') &&
     typeof row.address === 'string' && endpoint(row.address) === row.address &&
-    !row.address.includes(':') && /^[0-9a-f]{6}$/.test(row.id));
+    !row.address.includes(':') && typeof row.id === 'string' && /^[0-9a-f]{6}$/.test(row.id));
 }
 
 const same = (a, b) => a && a.length === b.length && a.every((value, i) => value === b[i]);

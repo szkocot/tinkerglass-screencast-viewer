@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Feed, checkBridge } from '../feed.mjs';
+import { Feed, checkBridge, discoverGoggles } from '../feed.mjs';
 
 const info = Buffer.from('0000001c494e464f000000050000002a000005a00000032a0000003c00000001','hex');
 function frame(sequence, video) {
@@ -71,7 +71,6 @@ test('bridge authorization failures never display the raw response', async t => 
 });
 
 test('discovery uses bearer authorization and filters malformed or public addresses', async () => {
- const {discoverGoggles}=await import('../feed.mjs');
  const original=globalThis.fetch;
  try {
   globalThis.fetch=async (url,options)=>{
@@ -84,9 +83,34 @@ test('discovery uses bearer authorization and filters malformed or public addres
     {hostname:'goggles.local',address:'8.8.8.8',id:'abcdef'},
     {hostname:'goggles.local',address:'127.0.0.1',id:'abcdef'},
     {hostname:'bad.local/path',address:'192.168.4.20',id:'abcdef'},
-    {hostname:'goggles.local',address:'192.168.4.20',id:'wrong'}
+    {hostname:'goggles.local',address:'192.168.4.20',id:'wrong'},
+    {hostname:'goggles.local',address:'192.168.4.22',id:123456},
+    {hostname:'goggles.local',address:'192.168.4.23',id:{toString:null}}
    ]));
   };
   assert.deepEqual((await discoverGoggles('test-token')).map(x=>x.address),['192.168.4.20','192.168.4.21']);
  } finally {globalThis.fetch=original;}
+});
+
+test('discovery reports scan-specific bridge errors without confusing them with stream errors', async t => {
+  for (const [status, message] of [[401,/Bridge token rejected/], [403,/Bridge denied access/i], [404,/updated local bridge/], [429,/Another discovery is already running/], [502,/Discovery is unavailable/]]) {
+    const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('Do not render this response', { status }));
+    await assert.rejects(discoverGoggles('test-token'), message);
+    fetch.mock.restore();
+  }
+});
+
+test('stream HTTP 429 continues to report the stream limit', async t => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.match(url, /\/v1\/stream\?/);
+    return new Response('Do not render this response', { status: 429 });
+  });
+  globalThis.VideoDecoder = class {};
+  globalThis.EncodedVideoChunk = class {};
+  const feed = new Feed('192.168.4.20', () => {}, () => {});
+  t.after(() => { feed.stop(); delete globalThis.VideoDecoder; delete globalThis.EncodedVideoChunk; });
+  feed.connect('test-token');
+  await turn();
+  assert.match(feed.status, /stream limit/);
+  assert.equal(feed.run, null);
 });
