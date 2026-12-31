@@ -34,7 +34,7 @@ const pairingRecord = token => {
 const BRIDGE = 'http://127.0.0.1:47802';
 const NETWORK_HELP = 'Cannot reach the local bridge. Start it, confirm this app’s origin is allowed, and allow local network access in Chrome or Edge.';
 const ERRORS = {
-  400: 'The bridge rejected this address or port. For 127.0.0.1, start a bridge newer than v0.2.0 with -adb-forward and the same port.',
+  400: 'The bridge rejected this address or port. For 127.0.0.1, start a bridge newer than v0.2.1 with -adb-forward and the same port.',
   401: 'Bridge token rejected. Copy the current token from the running bridge.',
   403: 'The bridge denied access. Check the allowed website origin and browser local network permission.',
   429: 'The bridge is at its stream limit.',

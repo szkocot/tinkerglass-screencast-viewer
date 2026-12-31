@@ -24,12 +24,17 @@ The PWA runs from its local cache when the goggles’ hotspot has no internet. I
 
 ### Goggles N3, over USB
 
-The Goggles N3 have no Wi-Fi that mods can use, so their stream comes through `adb forward`. This needs a Screen Cast that serves over ADB ([proposed](https://github.com/tinkerglass-org/tinkerglass/pull/312), not released yet). Tested on one Goggles N3 (firmware 01.00.0900) with the bridge and Chromium 159 on Linux: playback at 1080p and about 60 fps, a linked O4 drone's video at 30 fps, reconnecting, stopping the cast, and removing the forward. The macOS app has not been tried with an N3.
+The Goggles N3 have no Wi-Fi that mods can use, so their stream comes through `adb forward`, from the socket Screen Cast offers for its USB stream. This works with Screen Cast 0.8.0 on firmware 01.00.1500, without changes to the mod.
 
-1. Connect the goggles over USB, turn on **Screen Cast** in the goggles, and run `adb forward tcp:47800 tcp:47800`.
+1. Connect the goggles over USB, with adb access on (`tg adb`), and run `adb forward tcp:47800 localfilesystem:/data/tinkerglass/run/screencast/stream.sock`.
 2. Start the bridge with `./tinkerglass-bridge -adb-forward 47800`. Without this option it refuses every loopback address.
-3. Save `127.0.0.1` under **Manage Addresses…** and pick it under **Add Source**. The macOS app takes the same address, without the bridge.
-4. When you are done, turn Screen Cast off and run `adb forward --remove tcp:47800`. Removing the forward does not end a stream that is already playing; it only stops new ones.
+3. Save `127.0.0.1` under **Manage Addresses…**.
+4. Turn on **Screen Cast** in the goggles and pick the address under **Add Source** within 30 seconds.
+5. When you are done, run `adb forward --remove tcp:47800`.
+
+Over USB, Screen Cast serves one viewer and then switches itself off. To reconnect, turn it on in the goggles again first; the forward stays in place. Mirrored tiles share one connection, so they work as usual.
+
+Tested on one Goggles N3 (firmware 01.00.1500, Screen Cast 0.8.0) with the bridge and the web viewer on Linux: 1080p at 30 fps, a mirrored tile, stopping Screen Cast on the goggles, and reconnecting over the same forward. The macOS app takes the same address, without the bridge, but has not been tried with an N3.
 
 ### Experimental direct WebSocket (no bridge)
 
